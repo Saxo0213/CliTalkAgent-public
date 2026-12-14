@@ -1,0 +1,12 @@
+[package]
+name = "clitalk-tauri"
+version = "0.1.0"
+edition = "2021"
+description = "Tauri desktop tray shell for CliTalkAgent"
+license = "MIT"
+
+[build-dependencies]
+tauri-build = { version = "2" }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }

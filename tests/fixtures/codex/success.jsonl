@@ -1,0 +1,7 @@
+{"type":"thread.started","thread_id":"thread_fixture_123"}
+{"type":"turn.started"}
+{"type":"item.started","item":{"id":"item_1","type":"agent_message","text":""}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"第一段"}}
+{"type":"future.event","payload":{"safe_to_ignore":true}}
+{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"第二段"}}
+{"type":"turn.completed","usage":{"input_tokens":10,"cached_input_tokens":0,"output_tokens":4}}

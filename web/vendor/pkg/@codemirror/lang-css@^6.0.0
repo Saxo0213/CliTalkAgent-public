@@ -1,0 +1,4 @@
+import "./language@^6.0.0";
+import "../@lezer/common@^1.0.2";
+import "../@lezer/css@^1.1.7";
+export * from "./lang-css@6.3.1/es2020/lang-css.mjs";

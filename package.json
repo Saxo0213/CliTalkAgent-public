@@ -1,0 +1,12 @@
+{
+  "name": "clitalk-tauri-frontend",
+  "private": true,
+  "description": "Tauri desktop tray shell for the CliTalkAgent web frontend.",
+  "scripts": {
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0"
+  }
+}

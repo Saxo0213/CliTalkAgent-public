@@ -1,0 +1,364 @@
+{
+  "tools": [
+    {
+      "name": "create_schedule",
+      "description": "建立一個持久排程（重啟不掉），到期會自動執行、結果可自動送達你原本所在的頻道。需要定期監控、提醒或循環任務時用這個，不要在對話裡自己起迴圈輪詢。排程一律掛在你自己名下（不能替別的管家建）。欄位：title（必填，簡短標題）、instruction（必填，到期時要做的事）、intervalSeconds（每隔幾秒觸發一次）與 cron（5 欄位 cron 運算式：分 時 日 月 週）二擇一（兩者皆缺會被拒）、channel（選填，通知要送到的頻道名稱或 id，限你這位使用者自己的對話頻道；未填時送到你這次呼叫當下所在的頻道，找不到來源頻道就不投遞、純背景執行）。回覆含排程 id 與實際採用的投遞目標。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "排程標題（必填，簡短一句話）"
+          },
+          "instruction": {
+            "type": "string",
+            "description": "到期時要執行的指示（必填，寫清楚判準）"
+          },
+          "intervalSeconds": {
+            "type": "number",
+            "description": "每隔幾秒觸發一次；與 cron 二擇一（兩者皆缺會被拒）"
+          },
+          "cron": {
+            "type": "string",
+            "description": "5 欄位 cron 運算式（分 時 日 月 週）；與 intervalSeconds 二擇一"
+          },
+          "channel": {
+            "type": "string",
+            "description": "選填，通知要送到的頻道（名稱或 id），限你這位使用者自己的對話頻道；未填時送到目前所在的頻道"
+          }
+        },
+        "required": ["title", "instruction"]
+      },
+      "protocol": {
+        "kind": "schedule.create",
+        "payloadMap": {
+          "title": "$.args.title",
+          "instruction": "$.args.instruction",
+          "intervalSeconds": "$.args.intervalSeconds",
+          "cron": "$.args.cron",
+          "butlerId": "$.callerButlerId",
+          "deliver": "$.callerDeliver",
+          "channel": "$.args.channel",
+          "_channel_session": "$.args._caller_session"
+        }
+      },
+      "confirmRequired": false
+    },
+    {
+      "name": "create_script_schedule",
+      "description": "建立一個『程式型排程』：到期時 CliTalkAgent 直接跑你提供的單檔 Node.js 腳本（run.js），零 token、不佔用對話。適合可程序化、可輪詢、變化才通知的工作（例如定時查公開來源、有更新才回報）。腳本在沙箱執行：環境被清空只留白名單（SCHEDULE_STATE_DIR / SCHEDULE_ID / NO_COLOR），沒有任何金鑰或 token；跨次要記的狀態只能寫在 SCHEDULE_STATE_DIR 目錄；有逾時與輸出上限。輸出規則：stdout 為唯一投遞面——空或印出 NO_CHANGE＝不投遞（安靜），有內容＝把該內容原樣送到你所在的頻道，所以請用使用者的語言印人類可讀的文字、不要印原始 JSON。安全：每個腳本建立後會先送審查 agent，通過才啟用（回覆會說明待審查）。排程一律掛在你自己名下。欄位：title（必填）、scriptBody（必填，run.js 內容，≤64KB）、intervalSeconds 或 cron 二擇一、channel（選填，通知要送到的頻道名稱或 id，限你這位使用者自己的對話頻道；未填時用你所在頻道）、timeoutSeconds（選填，5–300 秒）。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "排程標題（必填，須與腳本用途一致）"
+          },
+          "scriptBody": {
+            "type": "string",
+            "description": "單檔 Node.js 腳本內容（run.js，必填，≤64KB）。只用內建模組、跑一次就結束、變化才 print、無變化 print NO_CHANGE"
+          },
+          "intervalSeconds": {
+            "type": "number",
+            "description": "每隔幾秒觸發一次；與 cron 二擇一"
+          },
+          "cron": {
+            "type": "string",
+            "description": "5 欄位 cron 運算式（分 時 日 月 週）；與 intervalSeconds 二擇一"
+          },
+          "timeoutSeconds": {
+            "type": "number",
+            "description": "選填，每次執行逾時秒數（5–300，預設 30）"
+          },
+          "channel": {
+            "type": "string",
+            "description": "選填，通知要送到的頻道（名稱或 id），限你這位使用者自己的對話頻道；未填時送到目前所在的頻道"
+          }
+        },
+        "required": ["title", "scriptBody"]
+      },
+      "protocol": {
+        "kind": "schedule.createScript",
+        "payloadMap": {
+          "title": "$.args.title",
+          "scriptBody": "$.args.scriptBody",
+          "intervalSeconds": "$.args.intervalSeconds",
+          "cron": "$.args.cron",
+          "timeoutSeconds": "$.args.timeoutSeconds",
+          "butlerId": "$.callerButlerId",
+          "deliver": "$.callerDeliver",
+          "channel": "$.args.channel",
+          "_channel_session": "$.args._caller_session"
+        }
+      },
+      "confirmRequired": false
+    },
+    {
+      "name": "list_schedules",
+      "description": "列出你自己（呼叫者）名下的排程，預設不含已封存的；用 includeArchived=true 連封存的一起看。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "includeArchived": {
+            "type": "boolean",
+            "description": "是否包含已封存（取消）的排程，預設 false"
+          }
+        }
+      },
+      "protocol": {
+        "kind": "query",
+        "resource": "schedules",
+        "payloadMap": {
+          "includeArchived": { "argsOr": { "field": "includeArchived", "fallback": false } },
+          "butlerId": "$.callerButlerId"
+        }
+      },
+      "confirmRequired": false
+    },
+    {
+      "name": "cancel_schedule",
+      "description": "封存（取消）你自己名下的一個排程，依 scheduleId。封存＝可復原，不是刪除；到期後不會再觸發。找不到該 id 會回錯誤。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "scheduleId": {
+            "type": "string",
+            "description": "要取消的排程 id（必填，來自 create_schedule 或 list_schedules 的回應）"
+          }
+        },
+        "required": ["scheduleId"]
+      },
+      "protocol": {
+        "kind": "schedule.status",
+        "payloadMap": {
+          "id": "$.args.scheduleId",
+          "status": "archived",
+          "_caller_session": "$.args._caller_session"
+        }
+      },
+      "confirmRequired": false
+    },
+    {
+      "name": "request_tool",
+      "description": "請工具工廠做一支「通用工具」：工具服務一整類任務；任務裡可變動、改值後完成任務的過程維持相同的項目，都做成參數，同一支工具換一組參數就能服務另一個人、另一個情境。呼叫前先用 search_tools 查共享目錄：目錄裡有同類工具，就用 adopt_tool 帶入這次的參數直接採用。工廠接到需求也會先比對目錄：能用參數完成就沿用既有工具，需要新條件就擴充既有工具，目錄裡沒有這類工具才做新的。呼叫後立即拿到 jobId；完成結果（工具名稱、參數規格、這次的參數值、採用方式）會以系統通知送回給你。流程需要補資訊時，問題同樣以系統通知送回，你用 answer_tool_questions 依題號回答。佐證與需求的複雜度相稱：簡單需求用 evidence 引用一兩句使用者說明要什麼的原話；需求含具體條件時，用 evidence 逐一引用使用者講這些條件的原話，並用 evidenceFiles 附上先前的查詢結果檔案。你指定要引用的內容，系統從對話紀錄逐字取出；查無原文的引用會標成不可採信。你先前幫使用者查過這件事，就用 priorWork 交代當時的做法與查到的數值。工具在沙箱執行：對公開 HTTPS 來源取資料、讀寫自己的狀態目錄；建置只在這一次用到 token，之後每次執行都是零 token。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "requirement": {
+            "type": "string",
+            "description": "用自然語言描述這類任務要做什麼（必填，≤2000 字）：資料來源、要輸出什麼、什麼條件才通知，以及使用者這次給的具體條件值"
+          },
+          "priorWork": {
+            "type": "string",
+            "description": "選填但強烈建議：你之前怎麼幫使用者查這件事的。寫清楚用過的來源網址、查詢步驟、哪些來源會擋或要登入、查到的數值與條件（日期、人數、含稅與否、幣別）。系統會拿它跟你們的實際對話核對，並先重現這套做法再做成工具（≤4000 字）"
+          },
+          "evidence": {
+            "type": "array",
+            "description": "選填：指出要附哪些對話當佐證，系統會從你們的完整對話紀錄逐字取出整則訊息（不限最近幾則）。每個元素二擇一：{\"quote\": \"使用者原話的一段\"}（比對時忽略空白，每段最多附 5 則符合的訊息），或 {\"from\": \"YYYY-MM-DD HH:MM\", \"to\": \"YYYY-MM-DD HH:MM\"}（〈當地時間〉，附這段時間內的對話，單段最多 40 則）。多寡跟需求相稱：簡單工具引用一兩句說明要什麼的原話即可，也可以不給；需求含具體條件，或條件在較早的對話裡，就逐一引用講這些條件的原話。最多 20 個；找不到的引用會被標成查無原文、不可採信",
+            "items": {
+              "type": "object",
+              "properties": {
+                "quote": {
+                  "type": "string",
+                  "description": "使用者（或你自己先前回覆）原話的一段，照抄，不要改寫"
+                },
+                "from": {
+                  "type": "string",
+                  "description": "時間範圍起點（〈當地時間〉 YYYY-MM-DD HH:MM）"
+                },
+                "to": {
+                  "type": "string",
+                  "description": "時間範圍終點（〈當地時間〉 YYYY-MM-DD HH:MM，含這一分鐘）"
+                }
+              }
+            }
+          },
+          "evidenceFiles": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "選填：要附給審查的檔案路徑，相對於你自己的工作目錄（例如先前查詢結果存下的檔案）。不能用絕對路徑或 .. 跳出工作目錄；只收 UTF-8 文字檔，最多 5 個、每個超過 20KB 會截斷。系統會讀出內容附上，被拒絕的會註明原因"
+          }
+        },
+        "required": ["requirement"]
+      },
+      "protocol": {
+        "kind": "factory2.request",
+        "payloadMap": {
+          "requirement": "$.args.requirement",
+          "priorWork": "$.args.priorWork",
+          "evidence": "$.args.evidence",
+          "evidenceFiles": "$.args.evidenceFiles",
+          "butlerId": "$.callerButlerId",
+          "deliver": "$.callerDeliver",
+          "_caller_session": "$.args._caller_session"
+        }
+      },
+      "confirmRequired": false
+    },
+    {
+      "name": "adopt_tool",
+      "description": "採用共享目錄裡的現成工具，替你自己建一份定時排程，結果送到你所在的頻道。toolName 與參數規格來自 search_tools 或工具完成通知。params 依該工具的參數規格（search_tools 回傳的 params）填寫，系統會驗證：必填參數要有值、型別要符合、參數名稱要在規格內；選填參數未填時套用預設值。執行頻率用 intervalSeconds 或 cron（5 欄，〈當地時間〉）擇一。工具本體已通過安全審查，採用後立即啟用。每份採用都是獨立實例，有自己的參數、狀態、頻率與投遞頻道。之後要改條件，用 set_tool_params 帶 scheduleId 與新的 params，排程與工具本體保持原樣。帶 replaceScheduleId 時，新排程沿用舊排程的投遞頻道與執行頻率，建立成功後才封存舊排程；同一支工具的新版本會沿用舊排程的狀態。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "toolName": {
+            "type": "string",
+            "description": "要採用的共享目錄工具名稱（必填，來自 search_tools 或工具完成通知）"
+          },
+          "params": {
+            "type": "object",
+            "description": "這次任務的參數值（必填，參數名稱 → 值），依 search_tools 回傳的該工具 params 規格填寫；工具沒有參數時給 {}",
+            "additionalProperties": true
+          },
+          "intervalSeconds": {
+            "type": "number",
+            "description": "每隔幾秒觸發一次（與 cron 擇一）"
+          },
+          "cron": {
+            "type": "string",
+            "description": "5 欄位 cron 運算式（分 時 日 月 週，〈當地時間〉；與 intervalSeconds 擇一）"
+          },
+          "timeoutSeconds": {
+            "type": "number",
+            "description": "選填，單次執行逾時秒數；未填時用系統預設"
+          },
+          "replaceScheduleId": {
+            "type": "string",
+            "description": "選填，要由這次採用取代的你名下排程 id（來自 list_schedules 或 adopt_tool 的回覆）。新排程沿用它的投遞頻道、執行頻率與逾時；這次明確給的 intervalSeconds、cron、timeoutSeconds、channel 優先"
+          },
+          "channel": {
+            "type": "string",
+            "description": "選填，通知要送到的頻道（名稱或 id），限你這位使用者自己的對話頻道；未填時送到目前所在的頻道"
+          }
+        },
+        "required": ["toolName", "params"]
+      },
+      "protocol": {
+        "kind": "factory2.adopt",
+        "payloadMap": {
+          "toolName": "$.args.toolName",
+          "params": "$.args.params",
+          "intervalSeconds": "$.args.intervalSeconds",
+          "cron": "$.args.cron",
+          "timeoutSeconds": "$.args.timeoutSeconds",
+          "replaceScheduleId": "$.args.replaceScheduleId",
+          "butlerId": "$.callerButlerId",
+          "deliver": "$.callerDeliver",
+          "channel": "$.args.channel",
+          "_caller_session": "$.args._caller_session"
+        }
+      },
+      "confirmRequired": false
+    },
+    {
+      "name": "set_tool_params",
+      "description": "修改你用 adopt_tool 採用的工具排程的條件（參數）；工具本體、執行頻率與投遞頻道保持原樣，下一次執行就套用新參數。scheduleId 來自 adopt_tool 的回覆或 list_schedules。params 帶完整的一組參數值，整組取代原本的參數，依該工具的參數規格驗證；選填參數未填時套用預設值。這個工具只作用於你自己名下的採用排程。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "scheduleId": {
+            "type": "string",
+            "description": "要修改的採用排程 id（必填，來自 adopt_tool 的回覆或 list_schedules）"
+          },
+          "params": {
+            "type": "object",
+            "description": "完整的新參數值（必填，參數名稱 → 值），整組取代原本的參數，依該工具的 params 規格填寫",
+            "additionalProperties": true
+          }
+        },
+        "required": ["scheduleId", "params"]
+      },
+      "protocol": {
+        "kind": "factory2.params",
+        "payloadMap": {
+          "scheduleId": "$.args.scheduleId",
+          "params": "$.args.params",
+          "butlerId": "$.callerButlerId",
+          "_caller_session": "$.args._caller_session"
+        }
+      },
+      "confirmRequired": false
+    },
+    {
+      "name": "update_schedule",
+      "description": "修改你名下排程的設定：投遞頻道、執行頻率、逾時、參數、標題、啟用或封存；只帶要改的欄位，其餘保持原樣。頻道限你這位使用者自己的對話頻道；更換工具本體用 adopt_tool 帶 replaceScheduleId。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "scheduleId": {
+            "type": "string",
+            "description": "要修改的排程 id（必填，來自 list_schedules、create_schedule 或 adopt_tool 的回覆）"
+          },
+          "channel": {
+            "type": "string",
+            "description": "選填，通知要送到的頻道（名稱或 id），限你這位使用者自己的對話頻道"
+          },
+          "cron": {
+            "type": "string",
+            "description": "選填，新的執行頻率：5 欄位 cron 運算式（分 時 日 月 週，〈當地時間〉）；與 intervalSeconds 擇一"
+          },
+          "intervalSeconds": {
+            "type": "number",
+            "description": "選填，新的執行頻率：每隔幾秒觸發一次（正整數）；與 cron 擇一"
+          },
+          "timeoutSeconds": {
+            "type": "number",
+            "description": "選填，程式型排程單次執行逾時秒數（5–300）"
+          },
+          "params": {
+            "type": "object",
+            "description": "選填，採用工具排程的完整新參數（參數名稱 → 值），整組取代原本的參數，依該工具的參數規格驗證",
+            "additionalProperties": true
+          },
+          "title": {
+            "type": "string",
+            "description": "選填，新標題（80 字以內）"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["active", "archived"],
+            "description": "選填，active＝啟用，archived＝封存"
+          }
+        },
+        "required": ["scheduleId"]
+      },
+      "protocol": {
+        "kind": "schedule.update",
+        "payloadMap": {
+          "scheduleId": "$.args.scheduleId",
+          "channel": "$.args.channel",
+          "cron": "$.args.cron",
+          "intervalSeconds": "$.args.intervalSeconds",
+          "timeoutSeconds": "$.args.timeoutSeconds",
+          "params": "$.args.params",
+          "title": "$.args.title",
+          "status": "$.args.status",
+          "_caller_session": "$.args._caller_session"
+        }
+      },
+      "confirmRequired": false
+    },
+    {
+      "name": "system_updates",
+      "description": "查詢系統異動紀錄（工具、排程、技能、能力的變更）：提醒區塊列出異動時，用它帶 id 查該筆的完整內容；判斷工具或排程的問題前，用它查最近的異動，並以最新的異動為準。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number",
+            "description": "選填，異動編號（提醒區塊裡 [#編號] 的數字）。給了就回該筆的完整內容；未給就回你可見的最近 10 筆"
+          }
+        }
+      },
+      "protocol": {
+        "kind": "system_update.query",
+        "payloadMap": {
+          "updateId": "$.args.id",
+          "butlerId": "$.callerButlerId",
+          "_caller_session": "$.args._caller_session"
+        }
+      },
+      "confirmRequired": false
+    }
+  ]
+}

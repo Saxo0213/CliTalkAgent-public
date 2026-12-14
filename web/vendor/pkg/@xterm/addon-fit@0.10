@@ -1,0 +1,2 @@
+export * from "./addon-fit@0.10.0/es2020/addon-fit.mjs";
+export { default } from "./addon-fit@0.10.0/es2020/addon-fit.mjs";

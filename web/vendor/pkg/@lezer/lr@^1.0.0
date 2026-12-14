@@ -1,0 +1,3 @@
+import "./common@^1.0.0";
+import "../node/process.mjs";
+export * from "./lr@1.4.10/es2020/lr.mjs";

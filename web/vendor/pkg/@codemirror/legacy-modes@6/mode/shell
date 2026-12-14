@@ -1,0 +1,1 @@
+export * from "../../legacy-modes@6.5.3/es2020/mode/shell.mjs";

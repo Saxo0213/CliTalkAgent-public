@@ -1,0 +1,53 @@
+<div class="wrap">
+  <main class="card" role="main">
+    <div class="brand">CliTalkAgent</div>
+    <h1 id="title">裝置配對</h1>
+    <p id="lead" class="lead">輸入你的稱呼，取得一組配對碼，交給管理者核可後即可使用本站。</p>
+
+    <section id="form-step">
+      <label class="field-label" for="name">你的稱呼</label>
+      <input id="name" class="field" type="text" maxlength="40" autocomplete="off"
+             placeholder="例如：小安、小嵐" />
+      <button id="request-btn" class="primary" type="button">取得配對碼</button>
+    </section>
+
+    <section id="code-step" hidden>
+      <p class="lead">把這組配對碼告訴管理者，請他核可：</p>
+      <div id="code" class="code" aria-live="polite">--------</div>
+      <p id="status-line" class="status">等待核可中…</p>
+    </section>
+
+    <p id="error" class="error" hidden></p>
+  </main>
+  <footer class="foot">配對碼一小時內有效。此頁不會顯示任何他人的資料。</footer>
+</div>
+
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; font-family: system-ui, "Segoe UI", "Microsoft JhengHei", sans-serif;
+         background: #0f1420; color: #e7ecf3; }
+  .wrap { min-height: 100vh; display: flex; flex-direction: column; align-items: center;
+          justify-content: center; padding: 24px; box-sizing: border-box; }
+  .card { width: 100%; max-width: 420px; background: #1a2131; border: 1px solid #2a3446;
+          border-radius: 16px; padding: 28px 26px; box-shadow: 0 10px 40px rgba(0,0,0,.35); }
+  .brand { font-size: 13px; letter-spacing: .18em; text-transform: uppercase;
+           color: #7c8aa5; margin-bottom: 10px; }
+  h1 { font-size: 22px; margin: 0 0 8px; }
+  .lead { color: #aeb9cc; font-size: 14px; line-height: 1.6; margin: 0 0 18px; }
+  .field-label { display: block; font-size: 13px; color: #aeb9cc; margin-bottom: 6px; }
+  .field { width: 100%; box-sizing: border-box; padding: 11px 13px; font-size: 15px;
+           border-radius: 10px; border: 1px solid #33405a; background: #121826;
+           color: #e7ecf3; margin-bottom: 14px; }
+  .field:focus { outline: 2px solid #4c7dff; border-color: #4c7dff; }
+  .primary { width: 100%; padding: 12px; font-size: 15px; font-weight: 600; cursor: pointer;
+             border: none; border-radius: 10px; background: #4c7dff; color: #fff; }
+  .primary:disabled { opacity: .55; cursor: default; }
+  .code { font-size: 40px; font-weight: 700; letter-spacing: .18em; text-align: center;
+          padding: 18px 0; margin: 6px 0 14px; border-radius: 12px; background: #121826;
+          border: 1px dashed #3a496a; font-family: ui-monospace, "SFMono-Regular", monospace; }
+  .status { text-align: center; color: #ffd27d; font-size: 14px; margin: 0; }
+  .status.ok { color: #7ee2a8; }
+  .error { color: #ff8a8a; font-size: 14px; margin: 14px 0 0; }
+  .foot { color: #66748e; font-size: 12px; margin-top: 18px; text-align: center; }
+</style>
+<script src="/pairing.js" defer></script>

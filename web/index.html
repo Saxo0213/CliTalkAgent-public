@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="clitalk-frontend-version" content="__CLITALK_VERSION__" />
+    <title>CliTalkAgent</title>
+    <link rel="stylesheet" href="/app.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header id="topbar">
+        <div class="brand">
+          <span class="brand-mark">✦</span>
+          <strong>CliTalkAgent</strong>
+          <span id="status" class="conn-pill">
+            <span id="statusDot" class="conn-dot pending"></span>
+            <span id="statusText">連線中</span>
+          </span>
+          <div id="agentPills" class="agent-pills" hidden></div>
+        </div>
+        <div class="topbar-actions">
+          <button id="mobileButlers" class="toolbar-btn mobile-drawer-btn" type="button" aria-label="開啟任務帳本">任務</button>
+          <button id="permissionPolicy" class="toolbar-btn permission-auto" type="button">權限：自動</button>
+          <button id="searchButton" class="toolbar-btn" type="button">搜尋</button>
+          <button id="statsButton" class="toolbar-btn" type="button">統計</button>
+          <button id="scheduleButton" class="toolbar-btn" type="button">排程</button>
+          <button id="toolsButton" class="toolbar-btn" type="button">工具</button>
+          <button id="semanticButton" class="toolbar-btn" type="button">語意</button>
+          <button id="themeButton" class="toolbar-btn" type="button">淺色</button>
+          <button id="health" class="toolbar-btn" type="button">檢查</button>
+          <button id="refresh" class="toolbar-btn" type="button">重新整理</button>
+          <button id="settingsButton" class="toolbar-btn" type="button">設定</button>
+        </div>
+        <div id="windowControls" class="window-controls" role="group" aria-label="視窗控制" hidden>
+          <button id="windowMinimize" class="window-control" type="button" aria-label="最小化視窗" title="最小化視窗"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" aria-hidden="true"><path d="M2 6h8"/></svg></button>
+          <button id="windowMaximize" class="window-control" type="button" aria-label="最大化或還原視窗" title="最大化或還原視窗"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" aria-hidden="true"><rect x="2.5" y="2.5" width="7" height="7"/></svg></button>
+          <button id="windowClose" class="window-control window-close" type="button" aria-label="隱藏至系統匣" title="隱藏至系統匣"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" aria-hidden="true"><path d="m2.5 2.5 7 7m0-7-7 7"/></svg></button>
+        </div>
+      </header>
+
+      <main id="body">
+        <section id="main">
+          <div id="events" class="stream" aria-live="polite" aria-relevant="additions text"></div>
+          <button id="scrollBottom" class="scroll-bottom" type="button" aria-label="捲到底部" hidden>↓</button>
+          <form id="composer" class="composer">
+            <div id="replyPreview" class="reply-preview" hidden></div>
+            <div id="attachmentList" class="attachment-list" hidden></div>
+            <div id="queueList" class="queue-list" hidden></div>
+            <input id="attachmentInput" type="file" multiple hidden />
+            <button id="attachmentButton" class="attachment-button" type="button" title="Attach image or file">+</button>
+            <textarea id="message" autocomplete="off" rows="1" placeholder="輸入訊息給 session...（Enter 送出，Shift+Enter 換行）"></textarea>
+            <button id="sendButton" type="submit">▶</button>
+          </form>
+          <div id="systemFnBar" class="system-fn-bar">
+            <button id="termFontSizeBtn" class="toolbar-btn" type="button">字體 13</button>
+          </div>
+        </section>
+
+        <aside id="agentbar">
+          <section class="agent-session-section">
+            <div class="agentbar-head">
+              <h2>助理與成員</h2>
+              <span id="agentSessionCount" class="badge">0</span>
+            </div>
+            <div id="agentSessionPanel" class="agent-session-list"></div>
+            <p id="agentSessionEmpty" class="empty">尚無可切換的 session</p>
+          </section>
+
+          <section class="ledger-section">
+            <div class="agentbar-head">
+              <h2>任務帳本</h2>
+              <span id="taskCount" class="badge">0</span>
+              <button id="addTask" class="mini-toggle" type="button">新增</button>
+              <button id="taskArchivedToggle" class="mini-toggle" type="button">封存</button>
+            </div>
+            <div id="taskList" class="ledger-list"></div>
+            <p id="taskEmpty" class="empty">尚無任務</p>
+          </section>
+
+        </aside>
+      </main>
+
+      <footer id="statusbar">
+        <span class="provider-status">供應商 <span id="quotaPill" class="quota-pill-list" aria-label="供應商額度">額度 --</span></span>
+        <span class="sep"></span>
+        <span><span id="bottomDot" class="status-dot pending"></span><strong id="bottomStatus">連線中</strong></span>
+        <span class="spacer"></span>
+        <span id="bottomVersion" class="muted">CliTalkAgent Web 介面</span>
+      </footer>
+
+      <div id="genericModal" class="modal-backdrop" hidden>
+        <section class="generic-modal" role="dialog" aria-modal="true" aria-labelledby="genericModalTitle">
+          <header class="generic-modal-head">
+            <h2 id="genericModalTitle">視窗</h2>
+            <button id="genericModalClose" type="button" aria-label="關閉">×</button>
+          </header>
+          <div id="genericModalBody" class="generic-modal-body"></div>
+        </section>
+      </div>
+
+      <div id="toastRoot" class="toast-root" aria-live="polite" aria-atomic="false"></div>
+    </div>
+
+    <script src="/desktop-window.js"></script>
+    <script src="/utils.js"></script>
+    <script src="/i18n.js"></script>
+    <script src="/markdown.js"></script>
+    <script src="/message-render.js"></script>
+    <script src="/schedule-modal.js"></script>
+    <script src="/database-modal.js"></script>
+    <script src="/model-choices.js"></script>
+    <script src="/llm-sources.js"></script>
+    <script src="/terminal.js"></script>
+    <script src="/stream-view.js"></script>
+    <script src="/app.js"></script>
+  </body>
+</html>

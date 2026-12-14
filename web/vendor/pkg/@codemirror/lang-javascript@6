@@ -1,0 +1,7 @@
+import "./autocomplete@^6.0.0";
+import "./language@^6.6.0";
+import "./state@^6.0.0";
+import "./view@^6.17.0";
+import "../@lezer/common@^1.0.0";
+import "../@lezer/javascript@^1.0.0";
+export * from "./lang-javascript@6.2.5/es2020/lang-javascript.mjs";

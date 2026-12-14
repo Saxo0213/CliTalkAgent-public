@@ -1,0 +1,6 @@
+import "./state@^6.0.0";
+import "./view@^6.23.0";
+import "../@lezer/common@^1.5.0";
+import "../@lezer/highlight@^1.0.0";
+import "../style-mod@^4.0.0";
+export * from "./language@6.12.4/es2020/language.mjs";

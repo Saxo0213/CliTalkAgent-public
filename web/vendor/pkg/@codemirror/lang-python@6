@@ -1,0 +1,5 @@
+import "./autocomplete@^6.3.2";
+import "./language@^6.8.0";
+import "../@lezer/common@^1.2.1";
+import "../@lezer/python@^1.1.4";
+export * from "./lang-python@6.2.1/es2020/lang-python.mjs";

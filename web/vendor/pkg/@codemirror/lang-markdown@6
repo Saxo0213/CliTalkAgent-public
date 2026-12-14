@@ -1,0 +1,8 @@
+import "./autocomplete@^6.7.1";
+import "./lang-html@^6.0.0";
+import "./language@^6.3.0";
+import "./state@^6.0.0";
+import "./view@^6.0.0";
+import "../@lezer/common@^1.2.1";
+import "../@lezer/markdown@^1.0.0";
+export * from "./lang-markdown@6.5.0/es2020/lang-markdown.mjs";

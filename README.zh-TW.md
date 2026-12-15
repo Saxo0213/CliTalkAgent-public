@@ -54,7 +54,7 @@ CliTalkAgent 把 Claude Code CLI（`claude`）變成在 Windows 上常駐的個�
 ### 網頁面板
 
 - 在訊息框輸入文字就能跟 agent 對話，回覆會隨 agent 的進度即時顯示。
-- 在設定裡管理 agent、技能、MCP server、工具、排程、LLM 來源與配對請求。
+- 在設定裡管理 agent、技能、MCP server、工具、排程與 LLM 來源。
 
 ### 對話指令
 
@@ -70,7 +70,14 @@ CliTalkAgent 把 Claude Code CLI（`claude`）變成在 Windows 上常駐的個�
 
 1. 在 `.env` 填 `CLITALK_DISCORD_TOKEN` 與 `CLITALK_DISCORD_GUILD`，或填 `TELEGRAM_BOT_TOKEN`，然後重新啟動。
 2. 新使用者傳訊息給 bot，會收到一組配對碼。
-3. 擁有者在網頁面板核可這組碼，之後該使用者就能跟自己的 agent 對話。
+3. 擁有者請自己的 agent 核可這組碼，例如「核可 Telegram 配對碼 ABCD1234」。agent 會用 `approve_discord_pairing` 工具（Telegram 要帶 `platform: "telegram"`）。核可後，該使用者就能跟自己的 agent 對話。
+
+每位使用者有各自的 agent 與工作資料夾。只處理私訊，群組訊息會被忽略。
+
+Telegram 目前的限制：
+
+- 回覆只有文字，agent 不能傳檔案給 Telegram 使用者；可以接收照片與文件。
+- `list_discord_pairings` 只列出 Discord 的請求。等待核可的 Telegram 請求只會出現在系統事件裡（含配對碼）。
 
 ### 執行資料夾的腳本
 

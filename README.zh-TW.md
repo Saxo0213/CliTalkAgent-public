@@ -9,7 +9,7 @@ CliTalkAgent 把 Claude Code CLI（`claude`）變成在 Windows 上常駐的個�
 ## 功能
 
 - **一人一隻常駐 agent**：每個 agent 是一隻在自己工作資料夾裡長時間運作的 `claude` 行程，後端透過 `stream-json` 事件跟它溝通。
-- **三個入口、同一段對話**：網頁面板、Discord、Telegram 的訊息都送進同一隻 agent。
+- **三個入口**：網頁面板、Discord、Telegram。每位 Discord 或 Telegram 使用者有自己的 agent；用 `/link` 綁定的帳號共用同一份記憶。
 - **記憶**：agent 會存下事實、評分、反思，並以語意檢索（本機 ONNX embedding）找回。每回合開始前自動注入相關記憶。內建 SQLite，可選用 PostgreSQL。
 - **技能**：agent 可載入的簡短操作說明，agent 也能自己建立與修改。agent 建立但長期沒用的技能會先標成過期、再封存（封存前備份）；用 pin 標記的技能會一直保留。
 - **自我回顧**：累積一定回合後，agent 回頭檢視對話，把值得留下的內容存成記憶或技能。

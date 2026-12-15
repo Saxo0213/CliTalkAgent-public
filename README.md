@@ -9,7 +9,7 @@ The assistant remembers what it learns and turns repeated work into programs tha
 ## Features
 
 - **One resident agent per person**: each agent is a long-running `claude` process in its own workspace folder. The backend talks to it over `stream-json` events.
-- **Three entrances, one conversation**: messages from the web panel, Discord, and Telegram go to the same agent.
+- **Three entrances**: the web panel, Discord, and Telegram. Each Discord or Telegram user gets their own agent. Accounts linked with `/link` share one memory.
 - **Memory**: the agent saves facts, scores them, reflects on them, and recalls them by meaning (local ONNX embeddings). Relevant memory is injected before each turn. SQLite is built in; PostgreSQL is optional.
 - **Skills**: short instructions the agent can load. The agent can create and update its own skills. Unused agent-made skills are marked stale and then archived (with a backup). Pin a skill to keep it.
 - **Self-review**: after some turns, the agent reviews the conversation and saves memory or skills.

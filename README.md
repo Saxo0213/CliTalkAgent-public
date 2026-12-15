@@ -70,14 +70,11 @@ To update, pull the new source and run `rebuild-restart-backend.bat` again. Your
 
 1. Put `CLITALK_DISCORD_TOKEN` and `CLITALK_DISCORD_GUILD`, or `TELEGRAM_BOT_TOKEN`, in `.env`, then restart.
 2. A new user sends a message to the bot and receives a pairing code.
-3. The owner tells their own agent to approve the code, for example "approve Telegram pairing code ABCD1234". The agent uses the `approve_discord_pairing` tool (with `platform: "telegram"` for Telegram). After that, the user talks to their own agent.
+3. The owner asks their own agent to list or approve requests, for example "list pairing requests" or "approve Telegram pairing code ABCD1234". The agent uses `list_discord_pairings` (lists Discord and Telegram, each entry marked with its platform) and `approve_discord_pairing` (with `platform: "telegram"` for Telegram). After that, the user talks to their own agent.
 
-Each user gets a separate agent and workspace. Only private chats are handled; group messages are ignored.
+Each user gets a separate agent and workspace. On Telegram, only private chats are handled; group messages are ignored.
 
-Known limits of Telegram:
-
-- Replies are text only. The agent cannot send files to Telegram users. It can receive photos and documents.
-- `list_discord_pairings` lists Discord requests only. A pending Telegram request is shown only in the system events, with its code.
+The agent can send files to Discord and Telegram users: it writes `[[attach: <absolute path>]]` in its reply. Only files in that user's agent workspace (or a configured tool output folder) are sent. On Telegram, one file can be at most 50 MB.
 
 ### Runtime scripts
 

@@ -560,7 +560,7 @@ impl AppState {
         *recover_lock(self.telegram_send_hook.lock()) = Some(hook);
     }
 
-    /// 用註冊好的鉤子把純文字訊息送到 Telegram 聊天。
+    /// 用註冊好的鉤子把訊息送到 Telegram 聊天（鉤子負責切段與 `[[attach:]]` 附件）。
     /// 沒鉤子時回 `Err("telegram runtime not connected")`。
     pub fn send_to_telegram_chat(
         &self,

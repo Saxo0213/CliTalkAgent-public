@@ -1,5 +1,6 @@
-use std::sync::Arc;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Weak};
 use std::thread;
 use std::time::Duration;
 
@@ -85,11 +86,16 @@ pub fn start_telegram_client(state: Arc<AppState>) {
 fn run_telegram_loop(state: Arc<AppState>, token: String) {
     {
         let hook_token = token.clone();
+        // 鉤子存在 AppState 裡：只抓 Weak，避免 AppState 自己持有自己的 Arc。
+        let hook_state: Weak<AppState> = Arc::downgrade(&state);
         state.set_telegram_send_hook(Box::new(move |chat_id: String, content: String| {
             let adapter = TelegramAdapter::new(Some(hook_token.clone()));
-            match adapter.send(&chat_id, &content, None) {
-                Ok(result) => Ok(result.message_id),
-                Err(err) => Err(err.to_string()),
+            match hook_state.upgrade() {
+                Some(state) => send_telegram_reply(&state, &adapter, &chat_id, &content, None),
+                None => match adapter.send(&chat_id, &content, None) {
+                    Ok(result) => Ok(result.message_id),
+                    Err(err) => Err(err.to_string()),
+                },
             }
         }));
     }
@@ -406,9 +412,157 @@ fn handle_telegram_message(state: &Arc<AppState>, token: &str, msg: TelegramMess
     drop(typing_handle);
 
     for reply in telegram_reply_texts(&result) {
-        if let Err(err) = adapter.send(&msg.chat_id, &reply, msg.message_id.as_deref()) {
+        if let Err(err) = send_telegram_reply(
+            state,
+            &adapter,
+            &msg.chat_id,
+            &reply,
+            msg.message_id.as_deref(),
+        ) {
             state.record_error_event(format!("Telegram 送訊失敗：{err}"));
         }
+    }
+}
+
+/// Telegram 單則文字上限（Bot API：4096 字）。
+const TELEGRAM_TEXT_LIMIT: usize = 4096;
+
+/// Telegram 回覆附件可放行的根目錄（已 canonicalize，讀不到的丟掉）。
+/// Telegram 回覆一律發到平台使用者的私聊，私聊 chat id ＝ user id，
+/// 所以助理是 `telegram_user_<chat_id>`；根目錄＝該助理工作目錄（常駐 claude 的 cwd 與
+/// `agents/<id>`）＋設定的工具輸出目錄。永遠不會是「不限」。
+fn telegram_attachment_roots(state: &AppState, chat_id: &str) -> Vec<PathBuf> {
+    let agent_id = format!("telegram_user_{}", chat_id.trim());
+    let mut roots = Vec::new();
+    if let Ok(dir) = crate::factory::evidence::requester_workspace(state, Some(&agent_id), None) {
+        roots.push(dir);
+    }
+    if let Some(data_dir) = state.config.data_dir.as_deref() {
+        roots.push(crate::agent_workspace::workspace_dir(data_dir, &agent_id));
+    }
+    roots.extend(state.config.attachment_output_dirs.iter().cloned());
+    roots
+        .into_iter()
+        .filter_map(|root| std::fs::canonicalize(root).ok())
+        .collect()
+}
+
+/// 一則 Telegram 回覆的送出計畫（純資料）：要送的文字段、要上傳的檔案（canonical 路徑）、被拒的原路徑。
+#[derive(Debug, Default)]
+struct TelegramReplyPlan {
+    chunks: Vec<String>,
+    files: Vec<String>,
+    rejected: Vec<String>,
+}
+
+/// 抽出 `[[attach:]]` 標記 → 依放行根目錄過濾 → 被拒的在文字尾端附說明 → 文字切段（略過空段）。
+/// 沒有標記時文字原樣切段。
+fn plan_telegram_reply(state: &AppState, chat_id: &str, text: &str) -> TelegramReplyPlan {
+    let (clean_text, requested) = crate::discord_client::extract_attachments(text);
+    let (text, files, rejected) = if requested.is_empty() {
+        (text.to_string(), Vec::new(), Vec::new())
+    } else {
+        let roots = telegram_attachment_roots(state, chat_id);
+        let (files, rejected) =
+            crate::discord_client::filter_attachments(requested, Some(roots.as_slice()));
+        let text = if rejected.is_empty() {
+            clean_text
+        } else {
+            format!(
+                "{clean_text}\n\n{}",
+                crate::discord_client::rejected_attachments_note(&rejected)
+            )
+        };
+        (text, files, rejected)
+    };
+    let chunks = crate::discord::prepare_discord_messages(&text, Some(TELEGRAM_TEXT_LIMIT))
+        .into_iter()
+        .map(|message| message.text)
+        .filter(|chunk| !chunk.trim().is_empty())
+        .collect();
+    TelegramReplyPlan {
+        chunks,
+        files,
+        rejected,
+    }
+}
+
+/// 把一段助理回覆送到 Telegram 聊天：文字切段送出，`[[attach: 絕對路徑]]` 標記的檔案以
+/// `sendDocument` 附上（限該使用者助理工作區或工具輸出目錄內、單檔 ≤ 50 MB）。
+/// - 第一則送出的訊息帶 `reply_to`（沒有文字時由第一個檔案帶）。
+/// - 被拒附件：文字尾端附說明、記系統事件。
+/// - 檔案上傳失敗：記錯誤事件，再補一則短訊列出沒送出的檔名。
+///
+/// 回傳：文字段有送失敗 → 第一個錯誤；否則第一則成功訊息的 id。
+pub(crate) fn send_telegram_reply(
+    state: &AppState,
+    adapter: &TelegramAdapter,
+    chat_id: &str,
+    text: &str,
+    reply_to: Option<&str>,
+) -> Result<Option<String>, String> {
+    let plan = plan_telegram_reply(state, chat_id, text);
+    if !plan.rejected.is_empty() {
+        state.record_system_event(format!(
+            "Telegram 附件不在助理工作區或工具輸出目錄內，未上傳：{:?}",
+            plan.rejected
+        ));
+    }
+
+    let mut pending_reply = reply_to;
+    let mut first_id: Option<String> = None;
+    let mut first_err: Option<String> = None;
+    for chunk in &plan.chunks {
+        match adapter.send(chat_id, chunk, pending_reply.take()) {
+            Ok(result) => {
+                if first_id.is_none() {
+                    first_id = result.message_id;
+                }
+            }
+            Err(err) => {
+                if first_err.is_none() {
+                    first_err = Some(err.to_string());
+                }
+            }
+        }
+    }
+
+    let mut failed: Vec<String> = Vec::new();
+    for file in &plan.files {
+        let path = Path::new(file);
+        match adapter.send_document(chat_id, path, pending_reply.take()) {
+            Ok(result) => {
+                if first_id.is_none() {
+                    first_id = result.message_id;
+                }
+            }
+            Err(err) => {
+                state.record_error_event(format!("Telegram 附件上傳失敗 {file}：{err}"));
+                let name = path
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| file.clone());
+                failed.push(format!("・{name}（{err}）"));
+            }
+        }
+    }
+    if !failed.is_empty() {
+        let note = format!("⚠️ 以下檔案沒有傳出去：\n{}", failed.join("\n"));
+        match adapter.send(chat_id, &note, pending_reply.take()) {
+            Ok(result) => {
+                if first_id.is_none() {
+                    first_id = result.message_id;
+                }
+            }
+            Err(err) => {
+                state.record_error_event(format!("Telegram 附件失敗通知送出失敗：{err}"));
+            }
+        }
+    }
+
+    match first_err {
+        Some(err) => Err(err),
+        None => Ok(first_id),
     }
 }
 
@@ -683,5 +837,91 @@ mod tests {
             ]
         });
         assert_eq!(telegram_reply_texts(&result), vec!["first", "second"]);
+    }
+
+    fn temp_data_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "clitalk-tg-attach-{tag}-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or_default()
+        ));
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+        dir
+    }
+
+    fn state_with_data_dir(dir: &Path) -> AppState {
+        let mut config = crate::config::RuntimeConfig::default();
+        config.data_dir = Some(dir.to_path_buf());
+        AppState::new(config)
+    }
+
+    #[test]
+    fn plan_allows_file_in_user_workspace_and_rejects_outside() {
+        let dir = temp_data_dir("plan");
+        let state = state_with_data_dir(&dir);
+        let workspace = crate::agent_workspace::workspace_dir(&dir, "telegram_user_880011");
+        std::fs::create_dir_all(&workspace).expect("workspace");
+        let inside = workspace.join("fake-report.txt");
+        std::fs::write(&inside, b"fake report").expect("write inside");
+        let outside_dir = dir.join("elsewhere");
+        std::fs::create_dir_all(&outside_dir).expect("outside dir");
+        let outside = outside_dir.join("secret-fake.txt");
+        std::fs::write(&outside, b"fake secret").expect("write outside");
+
+        let text = format!(
+            "報告好了\n[[attach: {}]]\n[[attach: {}]]",
+            inside.display(),
+            outside.display()
+        );
+        let plan = plan_telegram_reply(&state, "880011", &text);
+
+        let canonical_inside = std::fs::canonicalize(&inside).expect("canonical inside");
+        assert_eq!(plan.files, vec![canonical_inside.display().to_string()]);
+        assert_eq!(plan.rejected, vec![outside.display().to_string()]);
+        let joined = plan.chunks.join("\n");
+        assert!(joined.contains("報告好了"));
+        assert!(!joined.contains("[[attach:"), "標記要從文字移除");
+        assert!(joined.contains("以下檔案沒有附上"), "被拒附件要附說明");
+
+        let other_user = plan_telegram_reply(&state, "990022", &text);
+        assert!(other_user.files.is_empty(), "別人的工作區不放行");
+        assert_eq!(other_user.rejected.len(), 2);
+
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn plan_without_markers_keeps_text_and_never_roots_unrestricted() {
+        let dir = temp_data_dir("plain");
+        let state = state_with_data_dir(&dir);
+        let plan = plan_telegram_reply(&state, "880011", "只是一段回覆");
+        assert_eq!(plan.chunks, vec!["只是一段回覆"]);
+        assert!(plan.files.is_empty());
+        assert!(plan.rejected.is_empty());
+
+        let blank = plan_telegram_reply(&state, "880011", "   ");
+        assert!(blank.chunks.is_empty(), "空白段不送");
+
+        let roots = telegram_attachment_roots(&state, "880011");
+        assert!(roots.is_empty(), "工作區不存在時沒有任何放行根目錄");
+
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn plan_splits_long_text_into_chunks_within_telegram_limit() {
+        let dir = temp_data_dir("long");
+        let state = state_with_data_dir(&dir);
+        let long = "測試句子。".repeat(2000);
+        let plan = plan_telegram_reply(&state, "880011", &long);
+        assert!(plan.chunks.len() > 1);
+        assert!(
+            plan.chunks
+                .iter()
+                .all(|chunk| chunk.chars().count() <= TELEGRAM_TEXT_LIMIT)
+        );
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

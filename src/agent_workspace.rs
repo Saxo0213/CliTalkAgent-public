@@ -63,8 +63,9 @@ impl UserChannel {
                  並把標記從文字中移除。"
             }
             Self::Telegram => {
-                "Telegram 回覆目前只送文字。需要把檔案給使用者時，把檔案的**絕對路徑**或內容直接寫在\
-                 訊息裡告訴他，不要假裝已經傳出去。"
+                "要把本機檔案（PDF、圖片等）傳到 Telegram 給使用者時，在回覆中用標記：\
+                 `[[attach: <檔案絕對路徑>]]`（可放多個）。系統會自動把這些檔案附到 Telegram 訊息、\
+                 並把標記從文字中移除。檔案必須在你自己的工作區內，且單檔不超過 50 MB。"
             }
             Self::Web => {
                 "網頁對話目前只呈現文字。需要把檔案給使用者時，把檔案的**絕對路徑**或內容直接寫在\
@@ -429,7 +430,7 @@ mod tests {
     fn user_agent_clauses_carry_the_system_rules_for_each_channel() {
         for (agent_id, delivery) in [
             ("discord_user_42", "[[attach:"),
-            ("telegram_user_77", "Telegram 回覆目前只送文字"),
+            ("telegram_user_77", "[[attach:"),
             ("web_user_mika", "網頁對話目前只呈現文字"),
         ] {
             let clauses = user_agent_system_clauses(agent_id).expect("user agent has clauses");

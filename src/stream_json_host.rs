@@ -1255,7 +1255,8 @@ pub(crate) fn relay_autonomous_replies(state: &Arc<AppState>) {
     }
 }
 
-/// 把一則自主回覆送到平台：Discord 先經 `judge_outbound_reply` 再分塊，Telegram 只分塊。
+/// 把一則自主回覆送到平台：Discord 先經 `judge_outbound_reply` 再分塊；Telegram 整段交給送訊鉤子
+/// （鉤子負責切段與附件）。
 fn deliver_relayed_text(
     state: &Arc<AppState>,
     session_id: &str,
@@ -1280,15 +1281,14 @@ fn deliver_relayed_text(
             }
         }
         DeliverPlatform::Telegram => {
-            for msg in crate::discord::prepare_discord_messages(text, Some(4096)) {
-                if msg.text.trim().is_empty() {
-                    continue;
-                }
-                if let Err(err) = state.send_to_telegram_chat(&target.chat_id, &msg.text) {
-                    state.record_error_event(format!(
-                        "自主回合中繼送 Telegram 失敗 session={session_id}：{err}"
-                    ));
-                }
+            // 整段交給送訊鉤子：鉤子負責切段與 `[[attach:]]` 附件，先切會把標記切斷。
+            if text.trim().is_empty() {
+                return;
+            }
+            if let Err(err) = state.send_to_telegram_chat(&target.chat_id, text) {
+                state.record_error_event(format!(
+                    "自主回合中繼送 Telegram 失敗 session={session_id}：{err}"
+                ));
             }
         }
     }
@@ -2368,7 +2368,7 @@ mod tests {
 
         assert!(system_prompt.contains("誠實條款"), "實得：{system_prompt}");
         assert!(
-            system_prompt.contains("Telegram 回覆目前只送文字"),
+            system_prompt.contains("附到 Telegram 訊息"),
             "實得：{system_prompt}"
         );
         assert!(

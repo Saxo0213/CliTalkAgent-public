@@ -269,7 +269,7 @@ pub fn list_mcp_tools() -> Vec<McpTool> {
         McpTool {
             name: String::from("list_discord_pairings"),
             description: String::from(
-                "List Discord DM pairing requests pending owner approval, plus already-approved DM users.",
+                "List Discord and Telegram DM pairing requests pending owner approval, plus already-approved DM users. Optional `platform`: \"discord\" or \"telegram\" to list only that platform (default: both). Every pending/approved entry has a `platform` field (\"discord\" | \"telegram\") — pass that exact value as `platform` to approve_discord_pairing / revoke_discord_pairing.",
             ),
         },
         McpTool {
@@ -684,7 +684,7 @@ pub fn handle_mcp_call_with_identity(
         "list_discord_channels" => {
             handle_list_discord_channels(state, &call.args, identity, readonly)
         }
-        "list_discord_pairings" => handle_list_discord_pairings(state),
+        "list_discord_pairings" => handle_list_discord_pairings(state, &call.args),
         "approve_discord_pairing" => handle_approve_discord_pairing(state, &call.args),
         "revoke_discord_pairing" => handle_revoke_discord_pairing(state, &call.args),
         "list_web_pairings" => handle_list_web_pairings(state),
@@ -2142,14 +2142,47 @@ fn handle_list_discord_channels(
     json!({"ok": true, "scope": scope, "count": routes.len(), "channels": routes})
 }
 
-fn handle_list_discord_pairings(state: &AppState) -> Value {
-    let store = crate::discord_pairing::PairingStore::new(state.config.data_dir.clone());
+/// 列出 DM 配對請求與已核可名單。未給 `platform` → Discord 與 Telegram 兩庫都列；
+/// 給了就只列該平台（同 `pairing_store_for` 的選庫規則）。每筆都帶 `platform` 欄位，
+/// 核可／撤銷時要原樣傳回。
+fn handle_list_discord_pairings(state: &AppState, args: &Value) -> Value {
     let now = pairing_now_ms();
+    let requested = args
+        .get("platform")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let platforms: Vec<&str> = match requested {
+        Some(value) if value.eq_ignore_ascii_case("telegram") => vec!["telegram"],
+        Some(_) => vec!["discord"],
+        None => vec!["discord", "telegram"],
+    };
+    let mut pending = Vec::new();
+    let mut approved = Vec::new();
+    for platform in platforms {
+        let store = pairing_store_for(state, &json!({"platform": platform}));
+        pending.extend(tag_pairing_platform(store.list_pending(now), platform));
+        approved.extend(tag_pairing_platform(store.list_approved(), platform));
+    }
     json!({
         "ok": true,
-        "pending": store.list_pending(now),
-        "approved": store.list_approved(),
+        "pending": pending,
+        "approved": approved,
     })
+}
+
+/// 把配對紀錄轉成 JSON 並加上 `platform` 欄位。
+fn tag_pairing_platform<T: serde::Serialize>(items: Vec<T>, platform: &str) -> Vec<Value> {
+    items
+        .into_iter()
+        .filter_map(|item| serde_json::to_value(item).ok())
+        .map(|mut value| {
+            if let Some(object) = value.as_object_mut() {
+                object.insert(String::from("platform"), json!(platform));
+            }
+            value
+        })
+        .collect()
 }
 
 /// 依 `platform` 參數選配對庫：`"telegram"` → telegram_pairing.json，其餘（預設 discord）→ discord_pairing.json。
@@ -2893,6 +2926,58 @@ mod tests {
                 .is_approved("tg_user_1"),
             "被核可者必須能進來"
         );
+
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn list_pairings_covers_both_platforms_and_tags_each_entry() {
+        let dir = std::env::temp_dir().join(format!(
+            "clitalk-pair-list-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or_default()
+        ));
+        let mut config = RuntimeConfig::default();
+        config.data_dir = Some(dir.clone());
+        let state = AppState::new(config);
+
+        let now_ms = super::pairing_now_ms();
+        let tg = crate::discord_pairing::PairingStore::new_telegram(Some(dir.clone()));
+        tg.request_code("tg_fake_501", "BetaUser", now_ms)
+            .expect("telegram request");
+        let dc = crate::discord_pairing::PairingStore::new(Some(dir.clone()));
+        dc.request_code("dc_fake_902", "GammaUser", now_ms)
+            .expect("discord request");
+
+        let all = super::handle_list_discord_pairings(&state, &json!({}));
+        assert_eq!(all["ok"], true);
+        let pending = all["pending"].as_array().expect("pending array");
+        assert_eq!(pending.len(), 2, "預設應列出兩個平台");
+        let tg_entry = pending
+            .iter()
+            .find(|entry| entry["userId"] == "tg_fake_501")
+            .expect("telegram 請求要出現在預設清單");
+        assert_eq!(tg_entry["platform"], "telegram");
+        let dc_entry = pending
+            .iter()
+            .find(|entry| entry["userId"] == "dc_fake_902")
+            .expect("discord 請求要出現在預設清單");
+        assert_eq!(dc_entry["platform"], "discord");
+        assert!(
+            all["approved"]
+                .as_array()
+                .expect("approved array")
+                .is_empty()
+        );
+
+        let only_tg = super::handle_list_discord_pairings(&state, &json!({"platform": "telegram"}));
+        assert_eq!(only_tg["ok"], true);
+        let pending = only_tg["pending"].as_array().expect("pending array");
+        assert_eq!(pending.len(), 1, "platform=telegram 只回 Telegram");
+        assert!(pending.iter().all(|entry| entry["platform"] == "telegram"));
+        assert_eq!(pending[0]["userId"], "tg_fake_501");
 
         let _ = std::fs::remove_dir_all(dir);
     }

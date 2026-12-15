@@ -1300,7 +1300,7 @@ fn attachment_roots(state: &AppState, channel_id: &str) -> Option<Vec<std::path:
 /// 依放行根目錄過濾附件路徑，回 `(要上傳的 canonical 路徑, 被拒的原路徑)`。
 /// `roots = None` → 全部照原路徑放行。有根目錄時，路徑 canonicalize 後（符號連結已展開）
 /// 必須是一般檔案、且落在某個根目錄底下；上傳用 canonical 路徑，檢查與讀檔指向同一個檔案。
-fn filter_attachments(
+pub(crate) fn filter_attachments(
     files: Vec<String>,
     roots: Option<&[std::path::PathBuf]>,
 ) -> (Vec<String>, Vec<String>) {
@@ -1323,7 +1323,7 @@ fn filter_attachments(
 }
 
 /// 被拒附件附在訊息尾端的說明。
-fn rejected_attachments_note(rejected: &[String]) -> String {
+pub(crate) fn rejected_attachments_note(rejected: &[String]) -> String {
     let listed = rejected
         .iter()
         .map(|path| format!("・{path}"))
@@ -1333,7 +1333,7 @@ fn rejected_attachments_note(rejected: &[String]) -> String {
 }
 
 /// 從回覆文字抽出 `[[attach: 絕對路徑]]` 標記，回傳 (去掉標記後的文字, 路徑清單)。
-fn extract_attachments(text: &str) -> (String, Vec<String>) {
+pub(crate) fn extract_attachments(text: &str) -> (String, Vec<String>) {
     const OPEN: &str = "[[attach:";
     let mut paths = Vec::new();
     let mut out = String::with_capacity(text.len());
